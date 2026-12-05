@@ -5,7 +5,7 @@ description: Extract the ten golf swing checkpoints P1–P10 from a user-provide
 
 # Golf P-position extraction
 
-Use this skill for a short video containing one complete golf swing. Preserve the actual captured body, club, camera angle and sequence. The agent selects frames visually; scripts do the deterministic processing. Do not use generative image tools, pose estimation, automatic swing segmentation, or 3D viewpoint reconstruction for this workflow.
+Use this skill for a short video containing one complete golf swing. Preserve the actual captured body, club, camera angle and sequence. The agent selects frames visually; scripts do the deterministic processing. Do not use generative image tools, automatic swing segmentation, or 3D viewpoint reconstruction for this workflow. Pose estimation is used only by the optional plane-lines step (3b), never to select frames.
 
 ## Requirements
 
@@ -55,6 +55,23 @@ python scripts/swing.py export /path/to/workdir /path/to/workdir/selections.json
 By default, preserve the entire source frame with identical dimensions across all positions. If the clip has unnecessary borders, choose a single crop in source pixels that works for every selected frame; supply `--crop left top right bottom`. Inspect all ten before applying it; do not cut off the club or body. Never independently zoom or move each frame unless the user explicitly requests it.
 
 The script exports ten individual JPEGs (`P01.jpg`–`P10.jpg`) at 3× source/cropped width and height, using Lanczos resampling and moderate unsharp masking, matching the original enhancement approach. It creates a vertical two-column, five-row collage with only P1–P10 labels, minimal gutters, no header or descriptions. The collage keeps the common frame aspect ratio by default. For the original square-tile social layout, use `--square-grid` only after verifying that a common centered square crop retains important swing geometry. `--grid-tile-width 816` matches the original collage tile width. Upscaling increases pixel count (9× by default), not captured detail.
+
+## 3b. Plane lines (optional, recommended)
+
+Requires the extra packages in `requirements-lines.txt` (`python -m pip install -r requirements-lines.txt`). The pose model downloads once to `~/.cache/golf-p-positions/`.
+
+```sh
+python scripts/swing.py lines /path/to/output
+```
+
+The script measures P1 (address) only, then draws the identical lines on all ten frames, so the lines are a fixed reference that the swing moves against. Do not draw or adjust lines by hand. The view is detected automatically; override with `--view down-the-line` or `--view face-on` if it is wrong.
+
+- Down-the-line: red = shaft plane (the club shaft at address, extended across the frame); yellow = shoulder plane (from the ball through the base of the neck, the midpoint of the two shoulders).
+- Face-on: white vertical lines through the ball and the centre of the head at address.
+
+It writes `plane-lines/P01.jpg`-`P10.jpg`, `plane-lines/P1-P10-plane-lines.jpg`, `plane-lines/P01-detection.jpg` and `plane-lines/lines.json` (every measured point, line angles and warnings).
+
+Always open `P01-detection.jpg` and check that the cyan ring is on the ball, the magenta squares are on the shaft and the cyan dots are on the body. If the ball or shaft is wrong or not found, re-run into a fresh output copy with manual points in `P01.jpg` pixels: `--ball X Y` and/or `--shaft X1 Y1 X2 Y2` (any two points along the shaft). Report every `WARNING:` line to the user, for example when the camera is off to the side.
 
 ## 4. Verify and deliver
 
