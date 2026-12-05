@@ -67,6 +67,27 @@ def prepare(video, work):
     print(f'Decoded {len(files)} frames. Inspect numbered contact sheets in {work}.')
 
 
+def collage(files, tile_width, square):
+    """Two-column, five-row P1-P10 grid. Used by export and lines."""
+    with Image.open(files[0]) as first:
+        size=first.size
+    th=tile_width if square else round(tile_width*size[1]/size[0])
+    gutter=6
+    grid=Image.new('RGB',(2*tile_width+gutter,5*th+4*gutter),'#121212')
+    d=ImageDraw.Draw(grid)
+    for i in range(10):
+        with Image.open(files[i]) as frame:
+            tile=frame.convert('RGB')
+        if square:
+            side=min(tile.size); l=(tile.width-side)//2; t=(tile.height-side)//2
+            tile=tile.crop((l,t,l+side,t+side))
+        tile=tile.resize((tile_width,th),Image.Resampling.LANCZOS)
+        x,y=i%2*(tile_width+gutter),i//2*(th+gutter)
+        grid.paste(tile,(x,y))
+        d.text((x+round(tile_width*.03),y+round(tile_width*.02)),f'P{i+1}',font=font(max(16,round(tile_width*.07))),fill='white',stroke_width=2,stroke_fill='#121212')
+    return grid
+
+
 def export(work, selection, out, crop, scale, tile_width, square):
     m=json.loads((work/'manifest.json').read_text())
     selections=json.loads(selection.read_text())
@@ -96,24 +117,37 @@ def export(work, selection, out, crop, scale, tile_width, square):
         im.save(file,quality=97,subsampling=0,optimize=True)
         chosen.append({'position':f'P{i}','frame':n,'timestamp_seconds':rec['timestamp_seconds'],'file':file.name})
     size=im.size
-    th=tile_width if square else round(tile_width*size[1]/size[0])
-    gutter=6
-    grid=Image.new('RGB',(2*tile_width+gutter,5*th+4*gutter),'#121212')
-    d=ImageDraw.Draw(grid)
-    for i in range(10):
-        with Image.open(out/f'P{i+1:02d}.jpg') as frame:
-            tile=frame.convert('RGB')
-        if square:
-            side=min(tile.size); l=(tile.width-side)//2; t=(tile.height-side)//2
-            tile=tile.crop((l,t,l+side,t+side))
-        tile=tile.resize((tile_width,th),Image.Resampling.LANCZOS)
-        x,y=i%2*(tile_width+gutter),i//2*(th+gutter)
-        grid.paste(tile,(x,y))
-        d.text((x+round(tile_width*.03),y+round(tile_width*.02)),f'P{i+1}',font=font(max(16,round(tile_width*.07))),fill='white',stroke_width=2,stroke_fill='#121212')
+    grid=collage([out/f'P{i:02d}.jpg' for i in range(1,11)],tile_width,square)
     grid.save(out/'P1-P10.jpg',quality=95,subsampling=0,optimize=True)
     (out/'selection_manifest.json').write_text(json.dumps({'source':m['source'],'source_size':[width,height],
         'crop':crop,'scale':scale,'image_size':list(size),'collage_size':list(grid.size),'positions':chosen},indent=2))
     print(f'Exported 10 JPEGs at {size[0]}x{size[1]} and collage {grid.width}x{grid.height}.')
+
+
+def lines(out, view, ball, shaft, tile_width, square):
+    """Measure plane lines on P1 and draw the same lines on all ten exported frames."""
+    import plane_lines
+    files=[out/f'P{i:02d}.jpg' for i in range(1,11)]
+    missing=[f.name for f in files if not f.exists()]
+    if missing:
+        raise SystemExit(f'Run export first; missing {", ".join(missing)} in {out}.')
+    dest=out/'plane-lines'
+    fresh(dest)
+    m=plane_lines.measure_p1(files[0],view,ball,shaft)
+    drawn=[]
+    for f in files:
+        with Image.open(f) as im:
+            if list(im.size)!=m['image_size']:
+                raise SystemExit('Exported frames differ in size; re-export with one common crop.')
+            plane_lines.draw(im,m).save(dest/f.name,quality=95,subsampling=0,optimize=True)
+        drawn.append(dest/f.name)
+    with Image.open(files[0]) as im:
+        plane_lines.draw_detection(im,m).save(dest/'P01-detection.jpg',quality=90)
+    collage(drawn,tile_width,square).save(dest/'P1-P10-plane-lines.jpg',quality=95,subsampling=0,optimize=True)
+    (dest/'lines.json').write_text(json.dumps(m,indent=2))
+    print(f'Drew {m["view"]} lines on 10 frames in {dest}.')
+    for w in m['warnings']:
+        print('WARNING:',w)
 
 
 def main():
@@ -123,8 +157,15 @@ def main():
     p=sub.add_parser('export'); p.add_argument('work',type=Path); p.add_argument('selections',type=Path); p.add_argument('out',type=Path)
     p.add_argument('--crop',type=int,nargs=4); p.add_argument('--scale',type=int,default=3)
     p.add_argument('--grid-tile-width',type=int,default=816); p.add_argument('--square-grid',action='store_true')
+    p=sub.add_parser('lines',help='draw plane lines measured at P1 on all ten exported frames')
+    p.add_argument('out',type=Path,help='the export output directory')
+    p.add_argument('--view',choices=['auto','down-the-line','face-on'],default='auto')
+    p.add_argument('--ball',type=float,nargs=2,metavar=('X','Y'),help='ball position in P01.jpg pixels')
+    p.add_argument('--shaft',type=float,nargs=4,metavar=('X1','Y1','X2','Y2'),help='two points on the shaft in P01.jpg pixels')
+    p.add_argument('--grid-tile-width',type=int,default=816); p.add_argument('--square-grid',action='store_true')
     a=parser.parse_args()
     if a.command=='prepare': prepare(a.video,a.work)
-    else: export(a.work,a.selections,a.out,a.crop,a.scale,a.grid_tile_width,a.square_grid)
+    elif a.command=='export': export(a.work,a.selections,a.out,a.crop,a.scale,a.grid_tile_width,a.square_grid)
+    else: lines(a.out,a.view,a.ball,a.shaft,a.grid_tile_width,a.square_grid)
 
 if __name__=='__main__': main()
