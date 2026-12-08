@@ -1,9 +1,9 @@
-import { openVideo, analyseVideo, loadPoseModel, seek, grab, ANALYSIS_WIDTH } from './extract.js';
+import { openVideo, analyseVideo, loadPoseModel, onModelStatus, seek, grab, ANALYSIS_WIDTH } from './extract.js';
 import { detectPositions } from './events.js';
 import { classifyView, findShaft, referenceLines, measure } from './measure.js';
 import { feedback, headline } from './feedback.js';
 import { drawLines, collage, toBlob } from './render.js';
-import { saveSwing, listSwings, getSwing, deleteSwing, askPersistentStorage } from './store.js';
+import { saveSwing, listSwings, getSwing, deleteSwing, askPersistentStorage, exportAll, importAll } from './store.js';
 
 const $ = s => document.querySelector(s);
 const CLUBS = ['Driver', 'Wood', 'Iron', 'Wedge'];
@@ -65,9 +65,15 @@ async function analyse(file) {
   show('working');
   const golfer = $('#golfer').value.trim();
   localStorage.setItem('golfer', golfer);
-  setProgress('Loading the pose model (first time takes a moment)…', 0);
-  const [video] = await Promise.all([openVideo(file), loadPoseModel()]);
-  const { times, frames, size } = await analyseVideo(video, f => setProgress('Tracking your swing…', f * 0.85));
+  const stop = onModelStatus(st => {
+    if (st.state === 'downloading') setProgress(`One-time setup: downloading the swing tracker (${mb(st.loaded)} of ${mb(st.total)} MB)…`, 0.3 * st.loaded / st.total);
+    else if (st.state === 'starting') setProgress('Starting the swing tracker…', 0.3);
+  });
+  let video;
+  try {
+    [video] = await Promise.all([openVideo(file), loadPoseModel()]);
+  } finally { stop(); }
+  const { times, frames, size } = await analyseVideo(video, f => setProgress('Tracking your swing…', f));
   setProgress('Finding P1-P10…', 0.87);
   const det = detectPositions(frames);
   const pos = det.positions;
@@ -105,6 +111,7 @@ async function analyse(file) {
     frames: await Promise.all(drawn.map(c => toBlob(c, 0.8))),
   };
   URL.revokeObjectURL(video.src);
+  video.remove();
   await saveSwing(rec);
   askPersistentStorage();
   return rec;
@@ -140,7 +147,41 @@ async function share(rec) {
   }
 }
 
+const mb = n => (n / 1e6).toFixed(0);
+
+function renderModelStatus(st) {
+  const el = $('#model-status');
+  if (st.state === 'ready') { el.innerHTML = '<span class="dot good"></span>Ready to analyze'; return; }
+  if (st.state === 'error') { el.innerHTML = `<span class="dot fix"></span>Couldn't load the swing tracker (${esc(st.error)}). <button class="link" id="retry">Retry</button>`; return; }
+  const pct = Math.round(100 * st.loaded / st.total);
+  el.innerHTML = st.state === 'starting'
+    ? '<span class="dot watch"></span>Getting ready… starting up'
+    : `<span class="dot watch"></span>Getting ready… ${pct}% (one-time download, ${mb(st.total)} MB)`;
+}
+
+async function backup() {
+  const blob = await exportAll();
+  const file = new File([blob], `swing-check-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Swing Check backup' }); } catch { /* cancelled */ }
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  }
+}
+
 // ---------- wiring ----------
+onModelStatus(renderModelStatus);
+loadPoseModel().catch(() => {}); // warm start: get the tracker ready while the user picks a video
+$('#model-status').addEventListener('click', e => { if (e.target.id === 'retry') loadPoseModel().catch(() => {}); });
+$('#export').addEventListener('click', backup);
+$('#import').addEventListener('click', () => $('#import-file').click());
+$('#import-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { const n = await importAll(f); $('#backup-note').textContent = `Restored ${n} swing${n === 1 ? '' : 's'}.`; renderHistory(); }
+  catch (err) { $('#backup-note').textContent = err.message; }
+});
 $('#golfer').value = localStorage.getItem('golfer') || '';
 renderClubs();
 renderHistory();

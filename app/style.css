@@ -40,3 +40,7 @@ button.danger { width: 100%; margin-top: 24px; padding: 12px; border-radius: 12p
 .frames { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; }
 .frames figure { margin: 0; flex: 0 0 78%; scroll-snap-align: center; }
 .frames img { width: 100%; border-radius: 10px; display: block; }
+.status { margin: 10px 0 0; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.status .link { padding: 0; font-size: 14px; }
+.backup { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 18px; }
+.backup p { width: 100%; margin: 0; }

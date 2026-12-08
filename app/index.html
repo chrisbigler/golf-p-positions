@@ -22,18 +22,25 @@
       <div class="label">Club</div>
       <div id="clubs" class="chips"></div>
       <button id="pick" class="primary">Analyze a swing video</button>
+      <p id="model-status" class="status small"></p>
       <input id="file" type="file" accept="video/*" hidden>
       <p class="muted small">Film from behind your hands, pointing at the target (down the line), with your whole body and the ball in frame. Slow motion works best. Your video stays on this phone.</p>
     </div>
     <div class="row"><h2>History</h2><select id="history-filter" aria-label="Filter by golfer"></select></div>
     <div id="history"></div>
+    <div class="backup">
+      <button id="export" class="link">Export history (backup)</button>
+      <button id="import" class="link">Restore from backup</button>
+      <input id="import-file" type="file" accept="application/json,.json" hidden>
+      <p id="backup-note" class="muted small"></p>
+    </div>
   </section>
 
   <section id="working" hidden>
     <div class="card center">
       <p id="progress-label">Working…</p>
       <div class="bar"><div id="progress-bar"></div></div>
-      <p class="muted small">Keep this screen open. A 10-second slow-mo clip takes about a minute.</p>
+      <p class="muted small">Keep this screen open.</p>
     </div>
   </section>
 
