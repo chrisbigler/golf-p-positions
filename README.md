@@ -4,6 +4,10 @@
 
 Turn a short golf swing video into ten consistent, enhanced P-position photos and a labeled, vertical collage. The skill uses a multimodal agent to identify the swing checkpoints and conventional software to extract and process the original frames. No generative swing imagery or custom golf-specific ML model is required.
 
+## Phone app: Swing Check
+
+[`app/`](app/) is a phone web app that does the whole job on your phone with no AI chat needed. Film a swing at the range, pick the video, and it finds P1-P10 automatically, draws the shaft, shoulder and hip lines, gives plain-English feedback with a drill, and keeps a history of your swings. See [app/README.md](app/README.md).
+
 ## Example output
 
 Ten P-position photos extracted from a single swing video, with consistent framing, 3× upscaling and sharpening. These are actual video frames, not AI-generated swing images.
