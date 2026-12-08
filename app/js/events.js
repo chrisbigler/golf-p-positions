@@ -42,22 +42,40 @@ export function detectPositions(frames) {
   const hy = smooth(frames.map(lm => mid(lm, LM.L_WRIST, LM.R_WRIST)?.[1]));
   const body = median(frames.map(lm => (lm ? (lm[LM.L_ANKLE][1] + lm[LM.R_ANKLE][1]) / 2 - lm[LM.NOSE][1] : null)));
 
-  // fastest downward hand move = the downswing
-  let d = 1;
-  for (let i = 1; i < N; i++) if (hy[i] - hy[i - 1] > hy[d] - hy[d - 1]) d = i;
+  const shy = smooth(frames.map(lm => mid(lm, LM.L_SHO, LM.R_SHO)?.[1]));
+  const seen = frames.map(Boolean);
 
-  // impact: lowest hands after the downswing
-  let imp = d, j = d;
-  while (j < N - 1 && hy[j + 1] > hy[imp] - 0.03 * body) { j++; if (hy[j] > hy[imp]) imp = j; }
-
-  // backswing: walk back while hands are above their impact height
-  let s = d;
-  while (s > 0 && hy[s - 1] < hy[imp]) s--;
-  let tmin = s;
-  for (let i = s; i <= d; i++) if (hy[i] < hy[tmin]) tmin = i;
+  // The downswing is the fastest downward hand move that starts with the hands
+  // above the shoulders, is tracked the whole way, and drops a good distance.
+  // Checking that rules out people walking in or out of the shot.
+  const vel = hy.map((v, i) => (i ? v - hy[i - 1] : 0));
+  const order = vel.map((v, i) => i).filter(i => i > 0).sort((a, b) => vel[b] - vel[a]);
+  const tried = [];
+  let pick = null;
+  for (const d of order) {
+    if (tried.length >= 12) break;
+    if (tried.some(t => Math.abs(t - d) < 6)) continue;
+    tried.push(d);
+    const c = swingAround(d);
+    const tracked = seen.slice(c.tmin, c.imp + 1).every(Boolean);
+    if (tracked && hy[c.tmin] < shy[c.tmin] && hy[c.imp] - hy[c.tmin] > 0.25 * body) { pick = c; break; }
+  }
+  const { imp, s, tmin, top } = pick ?? swingAround(tried[0] ?? 1);
   const ytop = hy[tmin];
-  let top = s;
-  for (let i = s; i <= d; i++) if (hy[i] <= ytop + 0.015 * body) top = i;
+
+  function swingAround(d) {
+    // impact: lowest hands after the downswing
+    let imp = d, j = d;
+    while (j < N - 1 && hy[j + 1] > hy[imp] - 0.03 * body) { j++; if (hy[j] > hy[imp]) imp = j; }
+    // backswing: walk back while hands are above their impact height
+    let s = d;
+    while (s > 0 && hy[s - 1] < hy[imp]) s--;
+    let tmin = s;
+    for (let i = s; i <= d; i++) if (hy[i] < hy[tmin]) tmin = i;
+    let top = s;
+    for (let i = s; i <= d; i++) if (hy[i] <= hy[tmin] + 0.015 * body) top = i;
+    return { imp, s, tmin, top };
+  }
   const D = Math.max(imp - top, 1);
 
   const lo = Math.max(0, s - 2 * (tmin - s) - 5);

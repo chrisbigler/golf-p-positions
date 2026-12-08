@@ -8,6 +8,14 @@ A web app you open on your phone at the range. Pick or film a swing video and it
 4. Runs checks and gives plain-English feedback with a drill (`js/feedback.js`): hip line (early extension), head height, hands at the top, P6 delivery, tempo (slow-motion clips only).
 5. Saves each swing (P1-P10 images, numbers, feedback) on the phone so you can look back by golfer.
 
+## Speed
+
+- The tracker (about 24 MB unpacked, less over the network) starts downloading the moment the app opens, with a percentage on the home screen. It is kept in the browser's Cache Storage, so later opens are instant and work offline. If the graphics chip stalls on start-up, it falls back to the processor.
+- The app's own files are kept by a service worker (`sw.js`): served from the phone first, refreshed in the background.
+- A video is read in one play-through at the speed this phone can keep up with, then any skipped frames between the top and the follow-through are filled in by seeking.
+- Add it to the Home Screen on iPhone; Safari can clear a website's saved files after about a week without a visit.
+- History lives on the phone (IndexedDB). "Export history" saves everything to one file; "Restore from backup" loads it back.
+
 Code layout follows measure, then score, then advise: `extract.js` (video + pose), `events.js` (P1-P10), `measure.js` (lines and numbers), `feedback.js` (advice), `render.js` (images), `store.js` (history), `app.js` (screens).
 
 ## Filming
